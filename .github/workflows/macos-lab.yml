@@ -230,6 +230,110 @@ jobs:
           rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
 
+      - name: Apply macOS root support and 80 GiB Data budget
+        run: |
+          python3 - <<'PY'
+          import base64, pathlib
+          blob = """
+          ZGlmZiAtLWdpdCBhL1Jvb3RMYXlvdXQuaCBiL1Jvb3RMYXlvdXQuaAppbmRleCA4Mjg1MWQ2Li5mOGM1M2ZjIDEwMDY0NAotLS0g
+          YS9Sb290TGF5b3V0LmgKKysrIGIvUm9vdExheW91dC5oCkBAIC01Niw4ICs1NiwyNiBAQCBzdGF0aWMgYm9vbCByb290RW50cnlV
+          c2VkIChjb25zdCB1aW50OF90ICplbnRyeSkKICAgcmV0dXJuIHVzZWQgIT0gMDsKIH0KIAotLy8gRmluZCB0aGUgcGFydGl0aW9u
+          IG5hbWVkICJ1c2VyZGF0YSIgaW4gTFVOIDAncyBwcmltYXJ5IEdQVCAoNDA5Ni1ieXRlIHNlY3RvcnMpLCB0aGVuIHJlYWQgdGhl
+          Ci0vLyBtYW5pZmVzdCBhdCBpdHMgZmlyc3QgYmxvY2suIFJlYWQtb25seS4gUmV0dXJucyBmYWxzZSBvbmx5IGlmIHRoZSBHUFQg
+          aXRzZWxmIGlzIHVudXNhYmxlLgorLy8gTWF0Y2ggYSBHUFQgcGFydGl0aW9uIG5hbWUgd2l0aG91dCBhc3N1bWluZyB0aGUgY2Fs
+          bGVyJ3Mgc3RyaW5nIGhhcyB0aGUgc2FtZSB3aWR0aCBhcyB0aGUKKy8vIDM2LWNvZGUtdW5pdCBHUFQgbmFtZSBmaWVsZC4KK3N0
+          YXRpYyBib29sIHJvb3RQYXJ0aXRpb25OYW1lIChjb25zdCB1aW50OF90ICplbnRyeSwgY29uc3QgY2hhciAqbmFtZSkKK3sKKyAg
+          Zm9yICh1bnNpZ25lZCBjID0gMDsgYyA8IDM2OyArK2MpIHsKKyAgICBjb25zdCB1aW50OF90IHdhbnRlZCA9IHN0YXRpY19jYXN0
+          PHVpbnQ4X3Q+IChuYW1lW2NdKTsKKyAgICBpZiAoZW50cnlbNTYgKyAyICogY10gIT0gd2FudGVkIHx8IGVudHJ5WzU3ICsgMiAq
+          IGNdICE9IDApIHsKKyAgICAgIHJldHVybiBmYWxzZTsKKyAgICB9CisgICAgaWYgKHdhbnRlZCA9PSAwKSB7CisgICAgICByZXR1
+          cm4gdHJ1ZTsKKyAgICB9CisgIH0KKyAgcmV0dXJuIGZhbHNlOworfQorCisvLyBGaW5kIHRoZSByb290IHBhcnRpdGlvbiBpbiBM
+          VU4gMCdzIHByaW1hcnkgR1BUICg0MDk2LWJ5dGUgc2VjdG9ycyksIHRoZW4gcmVhZCB0aGUgbWFuaWZlc3QgYXQgaXRzCisvLyBm
+          aXJzdCBibG9jay4gQSBkZWRpY2F0ZWQgIm1hY29zIiBwYXJ0aXRpb24gd2lucyB3aGVuIGl0IGV4aXN0cywga2VlcGluZyBIeXBl
+          ck9TJ3MgInVzZXJkYXRhIgorLy8gcGFydGl0aW9uIHVudG91Y2hlZDsgaW1hZ2VzIHdpdGhvdXQgb25lIGtlZXAgdGhlIG9yaWdp
+          bmFsICJ1c2VyZGF0YSIgbGF5b3V0LiBSZWFkLW9ubHkuCisvLyBSZXR1cm5zIGZhbHNlIG9ubHkgaWYgdGhlIEdQVCBpdHNlbGYg
+          aXMgdW51c2FibGUgb3IgdGhlIHNlbGVjdGVkIG1hbmlmZXN0IGlzIGludmFsaWQuCiBzdGF0aWMgYm9vbCBmaW5kUm9vdExheW91
+          dCAoUm9vdExheW91dCAqbGF5b3V0LCBjb25zdCBjaGFyICoqd2h5KQogewogICBnUm9vdERpYWdub3N0aWMuc3RhZ2UgPSAiR1BU
+          IGhlYWRlciI7CkBAIC0xMDUsOCArMTIzLDggQEAgc3RhdGljIGJvb2wgZmluZFJvb3RMYXlvdXQgKFJvb3RMYXlvdXQgKmxheW91
+          dCwgY29uc3QgY2hhciAqKndoeSkKICAgICAqd2h5ID0gIkdQVCBlbnRyaWVzIENSQyI7CiAgICAgcmV0dXJuIGZhbHNlOwogICB9
+          Ci0gIHN0YXRpYyBjb25zdCBjaGFyIHdhbnRlZFtdID0gInVzZXJkYXRhIjsKLSAgYm9vbCBmb3VuZCA9IGZhbHNlOworICB1aW50
+          MzJfdCBtYWNvc0luZGV4ID0gMCwgdXNlcmRhdGFJbmRleCA9IDA7CisgIHVuc2lnbmVkIG1hY29zQ291bnQgPSAwLCB1c2VyZGF0
+          YUNvdW50ID0gMDsKICAgZm9yICh1aW50MzJfdCBpbmRleCA9IDA7IGluZGV4IDwgY291bnQ7IGluZGV4KyspIHsKICAgICBjb25z
+          dCB1aW50OF90ICplbnRyeSA9IGdTY3JhdGNoICsgaW5kZXggKiAxMjg7CiAgICAgaWYgKCFyb290RW50cnlVc2VkIChlbnRyeSkp
+          IGNvbnRpbnVlOwpAQCAtMTIyLDI1ICsxNDAsMzEgQEAgc3RhdGljIGJvb2wgZmluZFJvb3RMYXlvdXQgKFJvb3RMYXlvdXQgKmxh
+          eW91dCwgY29uc3QgY2hhciAqKndoeSkKICAgICAgICAgcmV0dXJuIGZhbHNlOwogICAgICAgfQogICAgIH0KLSAgICBib29sIG1h
+          dGNoID0gdHJ1ZTsKLSAgICBmb3IgKHVuc2lnbmVkIGMgPSAwOyBjIDwgc2l6ZW9mICh3YW50ZWQpOyBjKyspIHsKLSAgICAgIGlm
+          IChlbnRyeVs1NiArIDIgKiBjXSAhPSBzdGF0aWNfY2FzdDx1aW50OF90PiAod2FudGVkW2NdKSB8fCBlbnRyeVs1NyArIDIgKiBj
+          XSAhPSAwKSB7Ci0gICAgICAgIG1hdGNoID0gZmFsc2U7Ci0gICAgICAgIGJyZWFrOwotICAgICAgfQotICAgIH0KLSAgICBpZiAo
+          bWF0Y2gpIHsKLSAgICAgIGlmIChmb3VuZCkgewotICAgICAgICAqd2h5ID0gImR1cGxpY2F0ZSB1c2VyZGF0YSBwYXJ0aXRpb24i
+          OwotICAgICAgICByZXR1cm4gZmFsc2U7Ci0gICAgICB9Ci0gICAgICBsYXlvdXQtPnVzZXJkYXRhRmlyc3QgPSBsZTY0IChlbnRy
+          eSArIDMyKTsKLSAgICAgIGxheW91dC0+dXNlcmRhdGFMYXN0ID0gbGU2NCAoZW50cnkgKyA0MCk7Ci0gICAgICBmb3VuZCA9IHRy
+          dWU7CisgICAgaWYgKHJvb3RQYXJ0aXRpb25OYW1lIChlbnRyeSwgIm1hY29zIikpIHsKKyAgICAgIG1hY29zSW5kZXggPSBpbmRl
+          eDsKKyAgICAgIG1hY29zQ291bnQrKzsKKyAgICB9IGVsc2UgaWYgKHJvb3RQYXJ0aXRpb25OYW1lIChlbnRyeSwgInVzZXJkYXRh
+          IikpIHsKKyAgICAgIHVzZXJkYXRhSW5kZXggPSBpbmRleDsKKyAgICAgIHVzZXJkYXRhQ291bnQrKzsKICAgICB9CiAgIH0KLSAg
+          aWYgKCFmb3VuZCB8fCBsYXlvdXQtPnVzZXJkYXRhTGFzdCA8IGxheW91dC0+dXNlcmRhdGFGaXJzdCkgewotICAgICp3aHkgPSAi
+          bm8gdXNlcmRhdGEgcGFydGl0aW9uIjsKKyAgaWYgKG1hY29zQ291bnQgPiAxKSB7CisgICAgKndoeSA9ICJkdXBsaWNhdGUgbWFj
+          b3MgcGFydGl0aW9uIjsKKyAgICByZXR1cm4gZmFsc2U7CisgIH0KKyAgaWYgKHVzZXJkYXRhQ291bnQgPiAxKSB7CisgICAgKndo
+          eSA9ICJkdXBsaWNhdGUgdXNlcmRhdGEgcGFydGl0aW9uIjsKKyAgICByZXR1cm4gZmFsc2U7CisgIH0KKyAgaWYgKCFtYWNvc0Nv
+          dW50ICYmICF1c2VyZGF0YUNvdW50KSB7CisgICAgKndoeSA9ICJubyBtYWNvcyBvciB1c2VyZGF0YSBwYXJ0aXRpb24iOworICAg
+          IHJldHVybiBmYWxzZTsKKyAgfQorICBjb25zdCB1aW50OF90ICpzZWxlY3RlZCA9IGdTY3JhdGNoICsgKG1hY29zQ291bnQgPyBt
+          YWNvc0luZGV4IDogdXNlcmRhdGFJbmRleCkgKiAxMjg7CisgIGxheW91dC0+dXNlcmRhdGFGaXJzdCA9IGxlNjQgKHNlbGVjdGVk
+          ICsgMzIpOworICBsYXlvdXQtPnVzZXJkYXRhTGFzdCA9IGxlNjQgKHNlbGVjdGVkICsgNDApOworICBpZiAobGF5b3V0LT51c2Vy
+          ZGF0YUxhc3QgPCBsYXlvdXQtPnVzZXJkYXRhRmlyc3QpIHsKKyAgICAqd2h5ID0gInJvb3QgcGFydGl0aW9uIGJvdW5kcyI7CiAg
+          ICAgcmV0dXJuIGZhbHNlOwogICB9CiAgIGdSb290RGlhZ25vc3RpYy5maXJzdCA9IGxheW91dC0+dXNlcmRhdGFGaXJzdDsKQEAg
+          LTE0OCw3ICsxNzIsNyBAQCBzdGF0aWMgYm9vbCBmaW5kUm9vdExheW91dCAoUm9vdExheW91dCAqbGF5b3V0LCBjb25zdCBjaGFy
+          ICoqd2h5KQogICBnUm9vdERpYWdub3N0aWMuc3RhZ2UgPSAicm9vdCBtYW5pZmVzdCI7CiAgIC8vIEZpcnN0IGJsb2NrIG9mIHRo
+          ZSBwYXJ0aXRpb246IG1hbmlmZXN0IGlmIHRoZSByb290IGltYWdlIHdhcyBmbGFzaGVkLCBleHQ0IG90aGVyd2lzZS4KICAgaWYg
+          KGhvc3RSZWFkNGsgKDAsIGxheW91dC0+dXNlcmRhdGFGaXJzdCwgMSwgZ1NjcmF0Y2gpICE9IGtJT1JldHVyblN1Y2Nlc3MpIHsK
+          LSAgICAqd2h5ID0gInVzZXJkYXRhIGZpcnN0IGJsb2NrIHJlYWQiOworICAgICp3aHkgPSAicm9vdCBwYXJ0aXRpb24gZmlyc3Qg
+          YmxvY2sgcmVhZCI7CiAgICAgcmV0dXJuIGZhbHNlOwogICB9CiAgIGxheW91dC0+bWFnaWMwID0gbGUzMiAoZ1NjcmF0Y2gpOwpk
+          aWZmIC0tZ2l0IGEvdGVzdHMvUm9vdExheW91dC5jcHAgYi90ZXN0cy9Sb290TGF5b3V0LmNwcAppbmRleCAzN2ZjODlkLi5iNTZh
+          NTY5IDEwMDY0NAotLS0gYS90ZXN0cy9Sb290TGF5b3V0LmNwcAorKysgYi90ZXN0cy9Sb290TGF5b3V0LmNwcApAQCAtMzIsNiAr
+          MzIsMTggQEAgc3RhdGljIHZvaWQgY2hlY2tzdW1zKCkgewogICBwdXQzMihoZWFkZXIrODgscm9vdENyYzMyKGVudHJpZXMsMzIq
+          MTI4KSk7CiAgIHB1dDMyKGhlYWRlcisxNixyb290Q3JjMzIoaGVhZGVyLDkyLHRydWUpKTsKIH0KK3N0YXRpYyB2b2lkIG5hbWVF
+          bnRyeSh1bnNpZ25lZCBpbmRleCxjb25zdCBjaGFyICpuYW1lKSB7CisgIHVpbnQ4X3QgKmU9ZW50cmllcytpbmRleCoxMjg7Cisg
+          IG1lbXNldChlKzU2LDAsNzIpOworICBmb3IodW5zaWduZWQgaT0wO25hbWVbaV07KytpKWVbNTYrMippXT11aW50OF90KG5hbWVb
+          aV0pOworfQorc3RhdGljIHZvaWQgdXNlZEVudHJ5KHVuc2lnbmVkIGluZGV4LHVpbnQ2NF90IHN0YXJ0LHVpbnQ2NF90IGVuZCxj
+          b25zdCBjaGFyICpuYW1lKSB7CisgIHVpbnQ4X3QgKmU9ZW50cmllcytpbmRleCoxMjg7CisgIG1lbXNldChlLDAsMTI4KTsKKyAg
+          ZVswXT0xO2VbMTZdPXVpbnQ4X3QoMitpbmRleCk7CisgIHB1dDY0KGUrMzIsc3RhcnQpO3B1dDY0KGUrNDAsZW5kKTsKKyAgbmFt
+          ZUVudHJ5KGluZGV4LG5hbWUpOworfQogc3RhdGljIHZvaWQgZml4dHVyZSgpIHsKICAgbWVtc2V0KGhlYWRlciwwLHNpemVvZiho
+          ZWFkZXIpKTsgbWVtc2V0KGVudHJpZXMsMCxzaXplb2YoZW50cmllcykpOyBtZW1zZXQobWFuaWZlc3QsMCxzaXplb2YobWFuaWZl
+          c3QpKTsKICAgcmVhZHM9MDsgZmFpbFJlYWQ9ZmFsc2U7IHVzZXJkYXRhPTg7CkBAIC01Niw2ICs2OCwzOSBAQCBzdGF0aWMgdm9p
+          ZCBleHBlY3QoY29uc3Qgc3RkOjpmdW5jdGlvbjx2b2lkKCk+ICZjaGFuZ2UsYm9vbCBncHQsdWludDMyX3Qgc3RhdHVzLAogaW50
+          IG1haW4oaW50IGFyZ2MsY2hhciAqKmFyZ3YpIHsKICAgYXNzZXJ0KHJvb3RDcmMzMihyZWludGVycHJldF9jYXN0PGNvbnN0IHVp
+          bnQ4X3QgKj4oIjEyMzQ1Njc4OSIpLDkpPT0weGNiZjQzOTI2KTsKICAgZXhwZWN0KFtde30sdHJ1ZSwwKTsKKyAgeworICAgIC8v
+          IEEgZGVkaWNhdGVkIHJvb3QgcGFydGl0aW9uIHdpbnMgb3ZlciB0aGUgc3RvY2sgdXNlcmRhdGEgcGFydGl0aW9uLCByZWdhcmRs
+          ZXNzIG9mIEdQVCBvcmRlci4KKyAgICBmaXh0dXJlKCk7bWVtc2V0KGVudHJpZXMsMCxzaXplb2YoZW50cmllcykpOworICAgIHVz
+          ZWRFbnRyeSgwLDMwLDUwNiwidXNlcmRhdGEiKTsKKyAgICB1c2VkRW50cnkoMSw4LDI0LCJtYWNvcyIpOworICAgIGNoZWNrc3Vt
+          cygpOworICAgIFJvb3RMYXlvdXQgbGF5b3V0O2NvbnN0IGNoYXIgKndoeT1udWxscHRyOworICAgIGFzc2VydChmaW5kUm9vdExh
+          eW91dCgmbGF5b3V0LCZ3aHkpICYmIGxheW91dC5tYW5pZmVzdFN0YXR1cz09MCk7CisgICAgYXNzZXJ0KGxheW91dC51c2VyZGF0
+          YUZpcnN0PT04ICYmIGxheW91dC51c2VyZGF0YUxhc3Q9PTI0KTsKKyAgfQorICB7CisgICAgLy8gQSBtYWNvcy1sb29raW5nIHBy
+          ZWZpeCBpcyBub3QgdGhlIGRlZGljYXRlZCBwYXJ0aXRpb24uCisgICAgZml4dHVyZSgpO25hbWVFbnRyeSgwLCJtYWNvczIiKTtj
+          aGVja3N1bXMoKTsKKyAgICBSb290TGF5b3V0IGxheW91dDtjb25zdCBjaGFyICp3aHk9bnVsbHB0cjsKKyAgICBhc3NlcnQoIWZp
+          bmRSb290TGF5b3V0KCZsYXlvdXQsJndoeSkpOworICB9CisgIHsKKyAgICBmaXh0dXJlKCk7bWVtc2V0KGVudHJpZXMsMCxzaXpl
+          b2YoZW50cmllcykpOworICAgIHVzZWRFbnRyeSgwLDgsMjQsIm1hY29zIik7dXNlZEVudHJ5KDEsMzAsNTA2LCJtYWNvcyIpO2No
+          ZWNrc3VtcygpOworICAgIFJvb3RMYXlvdXQgbGF5b3V0O2NvbnN0IGNoYXIgKndoeT1udWxscHRyOworICAgIGFzc2VydCghZmlu
+          ZFJvb3RMYXlvdXQoJmxheW91dCwmd2h5KSAmJiB3aHkgJiYgIXN0cmNtcCh3aHksImR1cGxpY2F0ZSBtYWNvcyBwYXJ0aXRpb24i
+          KSk7CisgIH0KKyAgeworICAgIGZpeHR1cmUoKTttZW1zZXQoZW50cmllcywwLHNpemVvZihlbnRyaWVzKSk7CisgICAgdXNlZEVu
+          dHJ5KDAsOCwyNCwidXNlcmRhdGEiKTt1c2VkRW50cnkoMSwzMCw1MDYsInVzZXJkYXRhIik7Y2hlY2tzdW1zKCk7CisgICAgUm9v
+          dExheW91dCBsYXlvdXQ7Y29uc3QgY2hhciAqd2h5PW51bGxwdHI7CisgICAgYXNzZXJ0KCFmaW5kUm9vdExheW91dCgmbGF5b3V0
+          LCZ3aHkpICYmIHdoeSAmJiAhc3RyY21wKHdoeSwiZHVwbGljYXRlIHVzZXJkYXRhIHBhcnRpdGlvbiIpKTsKKyAgfQorICB7Cisg
+          ICAgZml4dHVyZSgpO25hbWVFbnRyeSgwLCJkYXRhIik7Y2hlY2tzdW1zKCk7CisgICAgUm9vdExheW91dCBsYXlvdXQ7Y29uc3Qg
+          Y2hhciAqd2h5PW51bGxwdHI7CisgICAgYXNzZXJ0KCFmaW5kUm9vdExheW91dCgmbGF5b3V0LCZ3aHkpICYmIHdoeSAmJiAhc3Ry
+          Y21wKHdoeSwibm8gbWFjb3Mgb3IgdXNlcmRhdGEgcGFydGl0aW9uIikpOworICB9CiAgIGV4cGVjdChbXXtoZWFkZXJbMTZdXj0x
+          O30sZmFsc2UsMCxmYWxzZSk7CiAgIGV4cGVjdChbXXtlbnRyaWVzWzE2XV49MTt9LGZhbHNlLDAsZmFsc2UpOwogICBleHBlY3Qo
+          W117cHV0MzIoaGVhZGVyKzEyLDQwOTcpO30sZmFsc2UsMCk7Cg==
+          """
+          patch = base64.b64decode("".join(blob.split()))
+          pathlib.Path("/tmp/shengufs-macos-root.patch").write_bytes(patch)
+          board = pathlib.Path("device/board.toml")
+          text = board.read_text(encoding="utf-8")
+          assert '"data_gib" = 210' in text
+          board.write_text(text.replace('"data_gib" = 210', '"data_gib" = 80', 1), encoding="utf-8")
+          PY
+          git -C device/drivers/ShengUfs apply /tmp/shengufs-macos-root.patch
+          git -C device/drivers/ShengUfs diff --check
+          python3 device/drivers/ShengUfs/tests/check_root_path_host.py --output "$RUNNER_TEMP/shengufs-root-path"
+
       - name: Identify kernel SDK cache
         id: kernel-sdk
         env:
