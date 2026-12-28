@@ -197,15 +197,58 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
-          BISON_PREFIX=$(brew --prefix bison)
-          # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
+          set -euo pipefail
+          # macOS 26 x64 has no Homebrew Intel bottles for LLVM 23, llvm-tools, lld,
+          # glslang, spirv-tools or ipsw. Use conda-forge prebuilt binaries instead of
+          # spending hours compiling LLVM from source on the runner.
+          curl -Ls https://micro.mamba.pm/api/micromamba/osx-64/latest \
+            | tar -xj -C "$RUNNER_TEMP"
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root"
+          "$RUNNER_TEMP/bin/micromamba" create -y -p "$HOME/llvm23" -c conda-forge \
+            clang=23.1.7 llvm-tools=23.1.7 lld=23.1.7 glslang spirv-tools ipsw
+
+          # Expose the non-clang tools on PATH, but keep clang off PATH for XNU.
+          mkdir -p "$HOME/toolbin"
+          for f in "$HOME/llvm23/bin"/llvm-* "$HOME/llvm23/bin"/ld.lld \
+                   "$HOME/llvm23/bin"/lld-link "$HOME/llvm23/bin"/lld \
+                   "$HOME/llvm23/bin"/glslangValidator "$HOME/llvm23/bin"/glslang \
+                   "$HOME/llvm23/bin"/spirv-* "$HOME/llvm23/bin"/ipsw; do
+            [ -x "$f" ] || continue
+            ln -sf "$f" "$HOME/toolbin/$(basename "$f")"
+          done
+          cat > "$HOME/toolbin/brew" <<EOF
+          #!/bin/sh
+          if [ "\$1" = "--prefix" ]; then
+            case "\$2" in
+              llvm|lld) echo "$HOME/llvm23"; exit 0 ;;
+            esac
+          fi
+          exec /usr/local/bin/brew "\$@"
+          EOF
+          chmod +x "$HOME/toolbin/brew"
+
+          # These have usable bottles or are tiny builds. The large packages
+          # (cmake, ninja, pkgconf, openssl@3, zstd, rustup, llvm, lld) are either
+          # preinstalled on the image or come from the conda environment above.
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 \
+            brew install dtc bison unifdef mtools
+
+          LLVM_PREFIX="$HOME/llvm23"
+          LLD_PREFIX="$HOME/llvm23"
+          BISON_PREFIX=$(/usr/local/bin/brew --prefix bison)
           {
+            echo "$HOME/toolbin"
             echo "$HOME/.cargo/bin"
             echo "$BISON_PREFIX/bin"
           } >> "$GITHUB_PATH"
+
+          # Sanity-check the prebuilt toolchain before the long build.
+          "$LLVM_PREFIX/bin/clang" --version
+          "$LLVM_PREFIX/bin/llvm-objcopy" --version | head -2
+          "$LLVM_PREFIX/bin/lld-link" --version
+          "$LLVM_PREFIX/bin/glslangValidator" --version | head -2 || true
+          "$LLVM_PREFIX/bin/ipsw" version || true
+
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
