@@ -198,13 +198,23 @@ jobs:
       - name: Install build tools
         run: |
           set -euo pipefail
+          retry() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              if "$@"; then return 0; fi
+              if [ "$attempt" -eq 6 ]; then return 1; fi
+              echo "retry $attempt/6 failed, sleeping..." >&2
+              sleep $((attempt * 10))
+            done
+          }
           # macOS 26 x64 has no Homebrew Intel bottles for LLVM 23, llvm-tools, lld,
           # glslang, spirv-tools or ipsw. Use conda-forge prebuilt binaries instead of
           # spending hours compiling LLVM from source on the runner.
-          curl -Ls https://micro.mamba.pm/api/micromamba/osx-64/latest \
-            | tar -xj -C "$RUNNER_TEMP"
+          retry curl -fLsS https://micro.mamba.pm/api/micromamba/osx-64/latest \
+            -o "$RUNNER_TEMP/micromamba.tar.bz2"
+          tar -xjf "$RUNNER_TEMP/micromamba.tar.bz2" -C "$RUNNER_TEMP"
           export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root"
-          "$RUNNER_TEMP/bin/micromamba" create -y -p "$HOME/llvm23" -c conda-forge \
+          retry "$RUNNER_TEMP/bin/micromamba" create -y -p "$HOME/llvm23" -c conda-forge \
             clang=23.1.7 llvm-tools=23.1.7 lld=23.1.7 glslang spirv-tools ipsw
 
           # Expose the non-clang tools on PATH, but keep clang off PATH for XNU.
@@ -230,7 +240,7 @@ jobs:
           # These have usable bottles or are tiny builds. The large packages
           # (cmake, ninja, pkgconf, openssl@3, zstd, rustup, llvm, lld) are either
           # preinstalled on the image or come from the conda environment above.
-          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 \
+          retry env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 \
             brew install dtc bison unifdef mtools
 
           LLVM_PREFIX="$HOME/llvm23"
@@ -270,7 +280,7 @@ jobs:
             )
             [ -n "$PARSED" ] && RUST_CHANNEL="$PARSED"
           fi
-          rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+          retry rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
 
       - name: Apply macOS root support and 80 GiB Data budget
@@ -421,17 +431,43 @@ jobs:
             python3 ../device/scripts/prepare-macos-install.py --reuse-policies
           fi
 
+      - name: Prefetch Bluetooth firmware
+        working-directory: device
+        run: |
+          set -euo pipefail
+          prefetch="$RUNNER_TEMP/sheng-bt-prefetch"
+          attempt=1
+          until python3 scripts/stage-bluetooth-firmware.py "$prefetch" \
+              --source .cache/firmware/qca --fetch; do
+            if [ "$attempt" -ge 8 ]; then
+              echo "Bluetooth firmware prefetch failed after $attempt attempts" >&2
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "retrying Bluetooth firmware prefetch ($attempt/8)" >&2
+            sleep $((attempt * 10))
+          done
+
       - name: Build images
         id: build-images
         working-directory: device
         run: |
-          scripts/package.sh \
-            --os macos-27 \
-            --page-size "${{ inputs.page_size }}" \
-            --ram "${{ inputs.ram }}" \
-            --gpu-backend native \
-            --unixnu ../UniXNU \
-            --uefi ../uefi-sheng
+          attempt=1
+          until scripts/package.sh \
+              --os macos-27 \
+              --page-size "${{ inputs.page_size }}" \
+              --ram "${{ inputs.ram }}" \
+              --gpu-backend native \
+              --unixnu ../UniXNU \
+              --uefi ../uefi-sheng; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "package.sh failed after $attempt attempts" >&2
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "package.sh failed; retrying ($attempt/3) in 30 seconds" >&2
+            sleep 30
+          done
 
       - name: Build root storage
         if: inputs.root_storage
